@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Search {{ job.id }}{% endblock %}
+{% block content %}
+<div id="job" data-id="{{ job.id }}" data-status="{{ job.status }}"></div>
+
+<section class="panel" id="running">
+  <h1>Searching…</h1>
+  <p class="muted" id="progress-text">starting</p>
+  <div class="bar"><div class="fill" id="progress-fill" style="width:0%"></div></div>
+  <div class="kv">
+    <div><span>Reference</span><b>{{ job.reference_name }}</b></div>
+    <div><span>Video</span><b>{{ job.video_name }}</b></div>
+    <div><span>Threshold</span><b>{{ job.threshold }}</b></div>
+    <div><span>Sampling</span><b>{{ job.sample_fps }} fps</b></div>
+  </div>
+</section>
+
+<section id="error" class="panel" hidden>
+  <h1>Search failed</h1>
+  <p id="error-text" class="alert"></p>
+</section>
+
+<section id="results" hidden>
+  <div class="result-head">
+    <h1 id="verdict">Results</h1>
+    <p class="muted" id="result-sub"></p>
+  </div>
+
+  <div class="timeline-wrap">
+    <div class="timeline" id="timeline"></div>
+    <div class="timeline-scale" id="scale"></div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="downloads">
+    <a id="dl-json" href="#">results.json</a>
+    <a id="dl-csv" href="#">results.csv</a>
+    <a id="dl-html" href="#">report.html</a>
+    <a id="dl-sheet" href="#" hidden>contact sheet</a>
+    <a href="{{ url_for('index') }}">new search</a>
+  </div>
+</section>
+
+<script>
+const jobId = document.getElementById('job').dataset.id;
+const base = `/jobs/${jobId}`;
+
+function ts(seconds, withMillis = true) {
+  const s = Math.max(0, seconds);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const secText = withMillis ? sec.toFixed(3).padStart(6, '0') : String(Math.floor(sec)).padStart(2, '0');
+  return h >= 1 ? `${h}:${String(m).padStart(2,'0')}:${secText}` : `${String(m).padStart(2,'0')}:${secText}`;
+}
+
+function renderResults(job) {
+  const data = job.results;
+  document.getElementById('running').hidden = true;
+  document.getElementById('results').hidden = false;
+
+  document.getElementById('verdict').textContent = data.found
+    ? `Found the person in ${data.segment_count} moment${data.segment_count === 1 ? '' : 's'}`
+    : 'No match found';
+  document.getElementById('result-sub').textContent =
+    `${job.video_name} · ${data.duration_text} long · scanned ${data.frames_scanned} frames ` +
+    `(${data.faces_seen} faces) in ${data.elapsed}s`;
+
+  // timeline
+  const timeline = document.getElementById('timeline');
+  timeline.innerHTML = '';
+  data.segments.forEach((seg, i) => {
+    const el = document.createElement('div');
+    el.className = 'seg';
+    el.style.left = `${(100 * seg.start) / Math.max(data.duration, 0.001)}%`;
+    el.style.width = `${Math.max(0.6, (100 * seg.duration) / Math.max(data.duration, 0.001))}%`;
+    el.title = `${seg.start_text} → ${seg.end_text}`;
+    timeline.appendChild(el);
+  });
+  const scale = document.getElementById('scale');
+  scale.innerHTML = '';
+  for (let i = 0; i <= 4; i++) {
+    const tick = document.createElement('span');
+    tick.style.left = `${i * 25}%`;
+    tick.textContent = ts((data.duration * i) / 4, false);
+    scale.appendChild(tick);
+  }
+
+  const stats = [
+    [data.segment_count, 'moments'],
+    [ts(data.matched_seconds), 'on screen'],
+    [data.duration_text, 'video length'],
+    [data.frames_scanned, 'frames scanned'],
+    [data.faces_seen, 'faces seen'],
+    [`${data.elapsed}s`, 'search time'],
+  ];
+  document.getElementById('stats').innerHTML = stats
+    .map(([v, k]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+
+  const cards = document.getElementById('cards');
+  cards.innerHTML = data.segments.length
+    ? data.segments.map((seg, i) => `
+        <article class="card">
+          ${seg.snapshot ? `<a href="${base}/snapshots/${seg.snapshot}" target="_blank">
+             <img src="${base}/snapshots/${seg.snapshot}" alt="match at ${seg.start_text}"></a>` : ''}
+          <div class="card-body">
+            <div class="stamp">${seg.start_text} → ${seg.end_text}</div>
+            <div class="muted">best frame ${seg.best_time_text} · score ${seg.best_score.toFixed(3)} ·
+              ${seg.duration.toFixed(1)}s · ${seg.frames} sampled frames</div>
+          </div>
+        </article>`).join('')
+    : '<p class="muted">Nothing above the threshold. Try a lower match strictness.</p>';
+
+  document.getElementById('dl-json').href = `${base}/download/results.json`;
+  document.getElementById('dl-csv').href = `${base}/download/results.csv`;
+  document.getElementById('dl-html').href = `${base}/download/report.html`;
+  const sheet = document.getElementById('dl-sheet');
+  if (job.has_sheet) { sheet.hidden = false; sheet.href = `${base}/download/contact_sheet.jpg`; }
+}
+
+async function poll() {
+  const res = await fetch(`/api/jobs/${jobId}`);
+  const job = await res.json();
+  if (job.status === 'done') return renderResults(job);
+  if (job.status === 'error') {
+    document.getElementById('running').hidden = true;
+    document.getElementById('error').hidden = false;
+    document.getElementById('error-text').textContent = job.error || 'unknown error';
+    return;
+  }
+  document.getElementById('progress-fill').style.width = `${(job.progress || 0) * 100}%`;
+  document.getElementById('progress-text').textContent = job.progress_text || 'working';
+  setTimeout(poll, 700);
+}
+
+const initial = document.getElementById('job').dataset.status;
+if (initial === 'done' || initial === 'error') poll(); else poll();
+</script>
+{% endblock %}

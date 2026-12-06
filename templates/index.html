@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}New search{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Find someone in a video</h1>
+  <p>Upload a photo of the person and the video. The system scans the video,
+     compares every face with the photo, and gives you the timestamps where
+     the person appears.</p>
+</section>
+
+{% if error %}<div class="alert">{{ error }}</div>{% endif %}
+
+<form class="panel" method="post" action="{{ url_for('search') }}" enctype="multipart/form-data">
+  <div class="grid">
+    <label class="drop">
+      <span class="label">Reference photo</span>
+      <span class="hint">a clear photo of the person</span>
+      <input type="file" name="reference" accept="image/*" required>
+    </label>
+    <label class="drop">
+      <span class="label">Video</span>
+      <span class="hint">up to {{ max_mb }} MB</span>
+      <input type="file" name="video" accept="video/*" required>
+    </label>
+  </div>
+
+  <details class="advanced">
+    <summary>Settings</summary>
+    <div class="grid">
+      <label>
+        <span class="label">Match strictness</span>
+        <input type="number" name="threshold" value="{{ threshold }}" min="0.1" max="0.95" step="0.001">
+        <span class="hint">cosine similarity, lower finds more</span>
+      </label>
+      <label>
+        <span class="label">Frames per second</span>
+        <input type="number" name="sample_fps" value="{{ sample_fps }}" min="0.25" max="10" step="0.25">
+        <span class="hint">2 is good for talking-head video</span>
+      </label>
+    </div>
+  </details>
+
+  <button type="submit">Search the video</button>
+</form>
+
+<section class="notes">
+  <h2>How it works</h2>
+  <ol>
+    <li>The photo is passed through a face detector (YuNet) and the largest face is turned into a 128-number fingerprint (SFace).</li>
+    <li>The video is sampled, every face in every sampled frame is fingerprinted the same way.</li>
+    <li>Fingerprints are compared by cosine similarity. Frames above the threshold become hits, nearby hits are joined into one moment.</li>
+    <li>You get each moment's start and end timestamp, a snapshot, and JSON/CSV you can reuse.</li>
+  </ol>
+</section>
+{% endblock %}
