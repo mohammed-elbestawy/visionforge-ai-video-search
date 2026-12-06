@@ -4,8 +4,9 @@ Find the moments a person appears in a video, without watching it.
 Give the system a reference photo and a video; it returns the timestamps where
 that person shows up, with a snapshot of each moment.
 
-> نظام ذكي للبحث عن شخص معيّن داخل مقطع فيديو: ترفع صورة مرجعية وفيديو،
-> والنظام يرجع لك التوقيتات (timestamps) التي يظهر فيها الشخص، مع صورة من كل لحظة.
+> An intelligent system for finding a specific person inside a video clip: you upload a
+> reference photo and a video, and the system returns the timestamps where that person
+> appears, with a snapshot of each moment.
 
 ---
 
